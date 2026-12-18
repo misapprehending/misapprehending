@@ -1,0 +1,49 @@
+name: Update GitHub Account Age (Gist)
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+jobs:
+  update-gist:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Calculate age and update Gist
+        env:
+          GH_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST_ID: ${{ secrets.GIST_ID }}
+          USERNAME: ${{ github.repository_owner }}
+        run: |
+          CREATED_AT=$(gh api "users/${USERNAME}" --jq '.created_at')
+          
+          python3 - << EOF > age.json
+          import json, calendar
+          from datetime import datetime, timezone
+
+          created = datetime.fromisoformat("${CREATED_AT}".replace("Z", "+00:00"))
+          now = datetime.now(timezone.utc)
+
+          years = now.year - created.year
+          months = now.month - created.month
+          days = now.day - created.day
+
+          if days < 0:
+              months -= 1
+              prev_month = now.month - 1 or 12
+              prev_year = now.year if now.month > 1 else now.year - 1
+              days += calendar.monthrange(prev_year, prev_month)[1]
+          if months < 0:
+              years -= 1
+              months += 12
+
+          payload = {
+              "schemaVersion": 1,
+              "label": "GitHub Age",
+              "message": f"{years}y {months}m {days}d",
+              "color": "blue"
+          }
+          print(json.dumps(payload, indent=2))
+          EOF
+
+          gh gist edit "${GIST_ID}" age.json
